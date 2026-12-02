@@ -20,7 +20,6 @@
 *{box-sizing:border-box}
 html{font-size:var(--fs)}
 body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
-body.big{--fs:20px}
 button,input,textarea,select{font:inherit;color:inherit}
 a{color:var(--pri)}
 .wrap{max-width:720px;margin:0 auto;padding:0 16px}
@@ -102,7 +101,6 @@ summary{cursor:pointer;color:var(--pri)}
       <div class="brand">❤ <span>家人健康簿</span></div>
       <button class="chip" id="patBtn" onclick="openPatients()">…</button>
       <button class="chip" id="syncChip" onclick="openSync()">☁ 同步</button>
-      <button class="chip" onclick="toggleBig()" title="大字模式">大字</button>
     </div>
     <a class="sos" href="tel:120">📞 拨打 120 <small>（会由手机确认后拨出）</small></a>
   </div>
@@ -1448,7 +1446,6 @@ function sheet(html) { document.getElementById('modal').innerHTML = `<div class=
 function closeSheet() { document.getElementById('modal').innerHTML = ''; }
 function toast(t) { const d = document.createElement('div'); d.textContent = t; d.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1c2321;color:#fff;padding:8px 14px;border-radius:10px;z-index:99;max-width:90vw'; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
 function copy(t) { navigator.clipboard?.writeText(t).then(() => toast('已复制'), () => prompt('复制下面的文字：', t)); }
-function toggleBig() { document.body.classList.toggle('big'); try { localStorage.setItem('hb.big', document.body.classList.contains('big') ? '1' : ''); } catch (e) { } }
 function voice(id) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return toast('这个浏览器不支持网页语音，请用输入法键盘上的🎤语音输入');
@@ -1459,7 +1456,6 @@ function voice(id) {
   r.start();
 }
 
-try { if (localStorage.getItem('hb.big')) document.body.classList.add('big'); } catch (e) { }
 load().then(() => { resetShadow(); let mig = 0; for (const p of S.patients) { if (!p.plansMigrated) { migratePlans(p); mig++; } mig += moveOtherEvents(p); } if (mig) save(); render(); paintSync(); checkSyncLink(); syncNow(); });
 </script>
 </body>
