@@ -1,4 +1,4 @@
-// 家人健康簿 · Worker：静态页 + 多模型代理（不落库，资料只存在用户浏览器）
+// 家人健康簿 · Worker：静态页 + AI 代理（健康资料不落库，只存在用户浏览器；D1 只存同步密文和次数计数）
 
 const HK = 'https://api.openai-hk.com/v1';
 const SLOTS = {
@@ -135,21 +135,107 @@ async function handleSynth(env, body) {
   }
 }
 
-async function handleExtract(env, body) {
-  const sys = `你从医疗资料（化验单、检查报告文字、处方、出院记录、病历）中提取关键项，供家属核对。只输出 JSON。
+async function handleExtract(env, body, req) {
+  const sys = `你从医疗资料（化验单、检查报告、处方、出院小结、病历、血糖仪或动态血糖 App 截图）中提取关键项，供家属核对。只输出 JSON。
 规则：看不清或不确定的数值，clear 设为 false，不要猜；“未检查/空白”与“正常”要区分；quote 写原文中对应的那一行原话。
-结构：{"title":"资料标题","date":"资料日期 YYYY-MM-DD 或空","source":"医院/科室，若有","text":"资料全文转写（图片时）",
-"items":[{"kind":"指标|诊断|药物|过敏|症状|医嘱|其他","name":"","value":"","unit":"","ref":"参考范围","flag":"偏高|偏低|正常|未检查|空白|","date":"","quote":"原文","clear":true}]}`;
+动态血糖 / 血糖 App 截图：doc_type 填「动态血糖」，把能看到的每一天的汇总写进 cgm（一天一条，看不到的字段填 null，不要估算）；items 可以为空。年份看不到时按当前时间推断。
+结构：{"doc_type":"化验单|检查报告|处方|出院小结|病历|动态血糖|血糖仪|其他","title":"资料标题","date":"资料日期 YYYY-MM-DD 或空","source":"医院/科室，若有","text":"资料全文转写（图片时）",
+"items":[{"kind":"指标|诊断|药物|过敏|症状|医嘱|其他","name":"","value":"","unit":"","ref":"参考范围","flag":"偏高|偏低|正常|未检查|空白|","date":"","quote":"原文","clear":true}],
+"cgm":[{"date":"YYYY-MM-DD","mean":null,"tir":null,"min":null,"max":null,"low_pct":null,"unit":"mmol/L"}]}
+cgm 里 tir 是目标范围内时间百分比（数字，不带 %），low_pct 是低于目标的时间百分比。`;
   const content = [];
-  if (body.text) content.push({ type: 'text', text: '资料文字：\n' + body.text.slice(0, 12000) });
+  if (body.now) content.push({ type: 'text', text: '当前时间：' + String(body.now).slice(0, 40) });
+  if (body.text) content.push({ type: 'text', text: '资料文字：\n' + String(body.text).slice(0, 12000) });
   if (body.image) content.push({ type: 'image_url', image_url: { url: body.image } });
-  if (!content.length) return json({ ok: false, error: '没有内容' }, 400);
+  if (!body.text && !body.image) return json({ ok: false, error: '没有内容' }, 400);
+  const q = await quotaCheck(env, 'ocr', body.did, req);
+  if (!q.ok) return json(q, q.status || 402);
   try {
     const r = await chatJSON(env, VISION, [{ role: 'system', content: sys }, { role: 'user', content }], 90000);
-    return json({ ok: true, model: r.model, data: r.data });
+    const used = await quotaBump(env, 'ocr', body.did, req);
+    return json({ ok: true, model: r.model, data: r.data, quota: { ocr: used } });
   } catch (e) {
     return json({ ok: false, error: e.message });
   }
+}
+
+// ---------- 问 AI（V1.0：单模型 GPT，失败时换 DeepSeek） ----------
+const ASK_SCHEMA = `输出 JSON 结构：
+{"urgent":"none|now","urgent_reason":"",
+"conclusion":"先直接回答问题，2-3 句，通俗",
+"basis":[{"text":"依据，引用资料里的具体数值或记录，如：近 7 天晚饭后 10.8–13.5","ref":"资料编号如 F3，没有就空"}],
+"need":["还需要知道的信息，最多 3 条"],
+"ask_doctor":["建议问医生的问题，一句一个，最多 3 条"],
+"go_now":["出现这些情况要立即就医或拨 120，最多 3 条"],
+"concern":"如果这个问题值得之后每天留意，写一个 2-6 字的关注项（如 头晕、晚饭后血糖），否则空"}
+basis 最多 4 条。`;
+async function handleAsk(env, body, req) {
+  const question = String(body.question || '').slice(0, 1000).trim();
+  if (!question) return json({ ok: false, error: '没有问题' }, 400);
+  const q = await quotaCheck(env, 'ask', body.did, req);
+  if (!q.ok) return json(q, q.status || 402);
+  const msgs = [
+    { role: 'system', content: BASE_RULES + '\n' + ASK_SCHEMA },
+    { role: 'user', content: `【用户问题】${question}\n【资料快照】\n${String(body.snapshot || '').slice(0, 24000)}` },
+  ];
+  let last = '';
+  for (const cfg of [SLOTS.A, SLOTS.D]) {
+    try {
+      const r = await chatJSON(env, cfg, msgs, 75000);
+      const used = await quotaBump(env, 'ask', body.did, req);
+      return json({ ok: true, provider: cfg.provider, model: r.model, data: r.data, quota: { ask: used } });
+    } catch (e) { last = e.message; }
+  }
+  return json({ ok: false, error: last || 'AI 服务暂时繁忙，请稍后重试' });
+}
+
+// ---------- 免费额度（服务端计数；按设备匿名 ID，同时按 IP 设一个宽一些的上限） ----------
+const LIMITS = { ask: 5, ocr: 20 };
+const IP_FACTOR = 4;
+const DID = /^[a-z0-9]{12,40}$/;
+function month() { const d = new Date(Date.now() + 8 * 3600e3); return d.toISOString().slice(0, 7); }
+async function ipKey(req) {
+  const ip = req.headers.get('cf-connecting-ip') || 'x';
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('hb-ip:' + ip + ':' + month()));
+  return [...new Uint8Array(h)].slice(0, 10).map(x => x.toString(16).padStart(2, '0')).join('');
+}
+async function quotaRead(env, kind, did, req) {
+  const m = month(), ik = await ipKey(req);
+  const rows = await env.DB.prepare('SELECT k, n FROM quota WHERE k IN (?, ?)').bind(`${kind}:${m}:d:${did}`, `${kind}:${m}:i:${ik}`).all();
+  const get = pre => (rows.results || []).find(r => r.k.startsWith(`${kind}:${m}:${pre}:`))?.n || 0;
+  return { dev: get('d'), ip: get('i') };
+}
+async function quotaCheck(env, kind, did, req) {
+  if (!DID.test(String(did || ''))) return { ok: false, error: '请刷新页面后再试', status: 400 };
+  if (!env.DB) return { ok: true };
+  const u = await quotaRead(env, kind, did, req);
+  if (u.dev >= LIMITS[kind] || u.ip >= LIMITS[kind] * IP_FACTOR) return { ok: false, quota: true, error: '本月免费次数已用完', status: 402 };
+  return { ok: true };
+}
+async function quotaBump(env, kind, did, req) {
+  if (!env.DB) return null;
+  const m = month(), ik = await ipKey(req), t = Date.now();
+  const up = 'INSERT INTO quota (k, n, updated) VALUES (?, 1, ?) ON CONFLICT(k) DO UPDATE SET n = n + 1, updated = excluded.updated';
+  await env.DB.batch([env.DB.prepare(up).bind(`${kind}:${m}:d:${did}`, t), env.DB.prepare(up).bind(`${kind}:${m}:i:${ik}`, t)]);
+  const u = await quotaRead(env, kind, did, req);
+  return { used: u.dev, limit: LIMITS[kind] };
+}
+async function handleQuota(env, body, req) {
+  if (!DID.test(String(body.did || ''))) return json({ ok: false, error: 'bad id' }, 400);
+  const out = { ok: true };
+  for (const k of Object.keys(LIMITS)) {
+    const u = env.DB ? await quotaRead(env, k, body.did, req) : { dev: 0, ip: 0 };
+    out[k] = { used: u.ip >= LIMITS[k] * IP_FACTOR ? LIMITS[k] : u.dev, limit: LIMITS[k] };
+  }
+  return json(out);
+}
+async function handleInterest(env, body) {
+  if (!DID.test(String(body.did || ''))) return json({ ok: false, error: 'bad id' }, 400);
+  const contact = String(body.contact || '').trim().slice(0, 60);
+  const dup = await env.DB.prepare('SELECT id FROM interest WHERE did = ?').bind(body.did).first();
+  if (dup) await env.DB.prepare('UPDATE interest SET contact = COALESCE(NULLIF(?, \'\'), contact), at = ? WHERE id = ?').bind(contact, Date.now(), dup.id).run();
+  else await env.DB.prepare('INSERT INTO interest (did, contact, at) VALUES (?, ?, ?)').bind(body.did, contact, Date.now()).run();
+  return json({ ok: true });
 }
 
 async function handlePlan(env, body) {
@@ -202,7 +288,7 @@ const ORGANIZE_SYS = `你是家庭健康记录助手。家属会口述或打字�
 - 归不进以上任何一项、也不属于症状/用药/就医/检查/医生意见的内容（如情绪、天气、家里发生的事、照护细节），记为 daily 的 other，不要丢掉。
 - 「没有大便」记 stool count=0；「没测」不要生成记录。
 - 约数（「七十多」「10多」「一百四左右」）不要换成精确数字：数值字段填 null，原话写进 note，并标 uncertain=true。
-- 当天实际吃了（或漏吃）什么药，记为 daily 的 med，一种药一条（「早上吃了诺和龙和降压药半片」= 两条）；医生开药、改药、让继续吃或停药，记为 event 医生意见。
+- 当天实际吃了（或漏吃）什么药，记为 daily 的 med，一种药一条（「早上吃了二甲双胍和降压药半片」= 两条）；医生开药、改药、让继续吃或停药，记为 event 医生意见。
 - todo 只用于以后某个时间要做的一次性事情（复诊、做检查、取报告、买药）。「某药继续吃/停掉/改量」是医嘱，记为 event（type 医生意见 或 用药），不是 todo。
 - 血压只说「正常/偏高」没有数字时，question 优先问具体数值。
 - 出现危及生命的表现（说话不清、口角歪斜、一侧肢体无力、意识不清、胸痛、呼吸困难、抽搐、大出血、剧烈头痛、反复呕吐等），danger=true 并说明。
@@ -294,9 +380,13 @@ export default {
     if (url.pathname === '/api/transcribe') return handleTranscribe(env, req);
     const body = await req.json().catch(() => ({}));
     if (url.pathname === '/api/organize') return handleOrganize(env, body);
-    if (url.pathname === '/api/model') return handleModel(env, body);
-    if (url.pathname === '/api/synthesize') return handleSynth(env, body);
-    if (url.pathname === '/api/extract') return handleExtract(env, body);
+    if (url.pathname === '/api/ask') return handleAsk(env, body, req);
+    if (url.pathname === '/api/quota') return handleQuota(env, body, req);
+    if (url.pathname === '/api/interest') return handleInterest(env, body);
+    if (url.pathname === '/api/extract') return handleExtract(env, body, req);
+    // 多模型交叉：V1.0 起为会员功能，暂未开放（代码保留，开关 MULTI_MODEL=on 时可用）
+    if (url.pathname === '/api/model') return env.MULTI_MODEL === 'on' ? handleModel(env, body) : json({ ok: false, error: '多模型交叉为会员功能，即将开放' }, 403);
+    if (url.pathname === '/api/synthesize') return env.MULTI_MODEL === 'on' ? handleSynth(env, body) : json({ ok: false, error: '多模型交叉为会员功能，即将开放' }, 403);
     if (url.pathname === '/api/plan') return handlePlan(env, body);
     return json({ error: 'not found' }, 404);
   },

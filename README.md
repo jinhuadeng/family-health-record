@@ -12,21 +12,35 @@
 
 <table>
 <tr>
-<td align="center"><img src="https://health.xiaowen.ai/screenshots/home.jpg" width="200" alt="首页"><br>首页：按住说话就能记</td>
-<td align="center"><img src="https://health.xiaowen.ai/screenshots/organize.jpg" width="200" alt="自动整理"><br>一段话自动拆成多条记录</td>
-<td align="center"><img src="https://health.xiaowen.ai/screenshots/timeline.jpg" width="200" alt="病程时间线"><br>病程时间线</td>
-<td align="center"><img src="https://health.xiaowen.ai/screenshots/summary.jpg" width="200" alt="就医摘要"><br>一键生成就医摘要</td>
+<td align="center"><img src="public/screenshots/home.jpg" width="180" alt="今天"><br>今天：按住说一句就能记，达标一眼看到</td>
+<td align="center"><img src="public/screenshots/timeline.jpg" width="180" alt="时间线"><br>时间线：每条标出是谁记的</td>
+<td align="center"><img src="public/screenshots/trend.jpg" width="180" alt="趋势"><br>趋势：血压血糖对照目标</td>
+</tr>
+<tr>
+<td align="center"><img src="public/screenshots/ask.jpg" width="180" alt="问 AI"><br>问 AI：结论 + 依据 + 该问医生什么</td>
+<td align="center"><img src="public/screenshots/summary.jpg" width="180" alt="就医沟通单"><br>就医沟通单：一页纸给医生看</td>
+<td></td>
 </tr>
 </table>
 
 截图中的「妈妈（示例）」是虚构病人，资料都是编的。
 
+## V1.0 有什么
+
+- **今天**：按住说话 / 打字 / 拍照三种记法；一段话自动拆成多条（血压、血糖、吃饭、吃药、不舒服、医生说的话），拿不准的标「待核对」，不进统计。
+- **时间线**：按天排列，可按指标 / 资料 / 医生 / 症状 / AI / 待核对筛选；每条显示记录人，删错了能撤销。
+- **趋势与目标**：血压、血糖（含动态血糖截图识别）对照目标值；目标默认值只是起点，页面提示先问医生再改。
+- **问 AI**：带上近 14 天记录回答，固定给出结论、依据、还需要知道什么、建议问医生、出现哪些情况立即就医。
+- **就医沟通单**：选「上次就诊以来 / 近 7·14·30 天」，自动汇总达标情况、用药、不舒服、医生说过的话、这次最想问的问题（可排序），可打印或分享。
+- **紧急情况拦截**：记录或提问里出现胸痛、说话不清、一侧无力等词，先弹出「拨打 120」提示。
+- **家人同步**：兄弟姐妹的手机都能看、都能记，每条带记录人。
+
 ## 特点
 
-- **资料默认只存在用户自己的浏览器里**，服务器不落库。
+- **资料默认只存在用户自己的浏览器里**，服务器不落库。旧版资料升级时先在本机备份一份，只增不删。
 - **多设备同步可选**：同步码在本机派生密钥，AES-GCM 加密后再上传，服务器只存密文（见 `schema.sql`）。
-- **多模型交叉看**：同一份资料让几个模型分别整理，再合成一份，减少单个模型的偏差。
-- **语音记录**：按住说话，Whisper 转文字后自动拆成每日记录。
+- **免费额度**：每台设备每月问 AI 5 次、截图识别 20 张；记录、时间线、趋势、就医单、同步不限。额度按设备匿名 ID + IP 哈希计数，不存任何健康内容。
+- **多模型交叉看**（会员功能，默认关闭）：设 `MULTI_MODEL=on` 后开启。
 
 ## 目录
 
@@ -53,7 +67,9 @@ wrangler deploy
 
 部署前请改掉 `wrangler.toml` 里的 `routes`（自定义域名）和 `database_id`。模型和接口地址在 `src/worker.js` 顶部的 `SLOTS` 里，可以换成你自己的服务商。
 
-**调用模型会产生费用**，部署后请自己设置限额。Worker 里已经按 IP 做了每分钟 40 次的限流。
+**调用模型会产生费用**，部署后请自己设置限额。Worker 里已经按 IP 做了每分钟 40 次的限流，另有每月免费额度（`src/worker.js` 里的 `LIMITS`）。
+
+从旧版升级的部署：再跑一次 `schema.sql` 即可（只新增 `quota`、`interest` 两张表，不动已有数据）。
 
 ## 许可证
 

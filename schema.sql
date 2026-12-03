@@ -14,3 +14,16 @@ CREATE TABLE IF NOT EXISTS blob (
   updated INTEGER NOT NULL,
   PRIMARY KEY (vid, bid)
 );
+-- 免费额度计数（V1.0）：k = 类型:月份:设备匿名ID 或 类型:月份:ip哈希；不存任何健康内容
+CREATE TABLE IF NOT EXISTS quota (
+  k TEXT PRIMARY KEY,
+  n INTEGER NOT NULL,
+  updated INTEGER NOT NULL
+);
+-- 会员意向登记（V1.0 不收费，只记数和可选联系方式）
+CREATE TABLE IF NOT EXISTS interest (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  did TEXT NOT NULL,
+  contact TEXT,
+  at INTEGER NOT NULL
+);
