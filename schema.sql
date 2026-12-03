@@ -27,3 +27,9 @@ CREATE TABLE IF NOT EXISTS interest (
   contact TEXT,
   at INTEGER NOT NULL
 );
+-- 访问统计（按天汇总计数）：k = 日期|类型|国家|语言|来源网站|渠道；不存 IP、设备 ID 或健康内容
+CREATE TABLE IF NOT EXISTS stats (
+  k TEXT PRIMARY KEY,
+  n INTEGER NOT NULL,
+  updated INTEGER NOT NULL
+);

@@ -205,17 +205,38 @@ const val = id => (document.getElementById(id)?.value || '').trim();
 const $ = id => document.getElementById(id);
 const J = s => esc(JSON.stringify(s));
 
+// ============ 语言：服务器按 IP 选定（window.HB_LANG），英文界面由 /i18n-en.js 翻译显示文字，数据格式不变 ============
+const LANG = window.HB_LANG === 'en' ? 'en' : 'zh';
+const EMER = LANG === 'en' ? (window.HB_EMER || '112') : '120';
+const TT = s => (window.HB_trText ? window.HB_trText(s) : s);
+function setLang(l) { location.href = '/?lang=' + l; }
+
+// ============ 访问统计（只发计数：类型、来源网站、渠道、语言；不发任何健康内容） ============
+function track(kind) {
+  try {
+    const b = { kind, lang: LANG };
+    if (kind === 'pv' || kind === 'new' || kind === 'dau') {
+      const q = new URLSearchParams(location.search); b.src = q.get('utm_source') || q.get('src') || q.get('ref') || '';
+      try { const h = new URL(document.referrer).hostname; if (h && h !== location.hostname) b.ref = h; } catch (e) { }
+    }
+    const body = JSON.stringify(b);
+    if (navigator.sendBeacon) navigator.sendBeacon('/api/hit', new Blob([body], { type: 'application/json' }));
+    else fetch('/api/hit', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => { });
+  } catch (e) { }
+}
+
 // ============ 本设备：称呼 + 匿名 ID（只用于免费次数计数） ============
 let ME = ''; try { ME = localStorage.getItem('hb.me') || ''; } catch (e) { }
 let DID = ''; try { DID = localStorage.getItem('hb.did') || ''; } catch (e) { }
-if (!/^[a-z0-9]{12,40}$/.test(DID)) { const A = 'abcdefghijklmnopqrstuvwxyz0123456789', r = crypto.getRandomValues(new Uint8Array(20)); DID = [...r].map(x => A[x % 36]).join(''); try { localStorage.setItem('hb.did', DID); } catch (e) { } }
+let NEW_DEVICE = false;
+if (!/^[a-z0-9]{12,40}$/.test(DID)) { NEW_DEVICE = true; const A = 'abcdefghijklmnopqrstuvwxyz0123456789', r = crypto.getRandomValues(new Uint8Array(20)); DID = [...r].map(x => A[x % 36]).join(''); try { localStorage.setItem('hb.did', DID); } catch (e) { } }
 function setMe(n) { ME = String(n || '').trim().slice(0, 12); try { localStorage.setItem('hb.me', ME); } catch (e) { } }
 const PAL = ['#0f766e', '#9a5b13', '#1d4f91', '#7c4d8c', '#4d6b2a'];
 function av(w) {
   if (!w) return '<span class="av" style="background:#b8bfbc">·</span>';
   if (w === 'AI') return '<span class="av" style="background:#64748b;font-size:10px">AI</span>';
   let h = 0; for (const c of w) h = (h * 31 + c.codePointAt(0)) >>> 0;
-  return `<span class="av" style="background:${PAL[h % PAL.length]}" title="${esc(w)}">${esc([...w].pop())}</span>`;
+  return `<span class="av" style="background:${PAL[h % PAL.length]}" title="${esc(w)}">${esc(/^[A-Za-z]/.test(w) ? w[0].toUpperCase() : [...w].pop())}</span>`;
 }
 
 // ============ 紧急规则（本地即时判断，不联网、不计次数） ============
@@ -233,6 +254,19 @@ const DANGER = [
   [/车祸|高处坠落|摔.{0,4}(头|昏|晕)|溺水|触电|大面积(烫|烧)伤/, '严重外伤/意外'],
   [/心跳.{0,4}(停|没了|很快|很慢|特别快|乱)|摸不到脉/, '心跳异常'],
   [/(体温|发烧|发热).{0,6}(4[1-2])/, '超高热'],
+  // 英文界面的同义词（中文用户写不到，不影响中文）
+  [/chest (pain|tight|pressure|hurt)|heart attack/i, '胸痛/胸闷'],
+  [/cold sweat|drenched in sweat/i, '大汗/冷汗'],
+  [/can'?t breathe|cannot breathe|short(ness)? of breath|struggling to breathe|blue lips|lips (turn(ed)? )?blue/i, '呼吸困难/发绀'],
+  [/unconscious|unresponsive|passed out|fainted|fainting|won'?t wake|blacked out/i, '意识改变/晕厥'],
+  [/seizure|convuls|fitting/i, '抽搐'],
+  [/stroke|slurred speech|face (is )?droop|drooping face|one side.{0,12}(weak|numb)|can'?t (speak|talk)|sudden(ly)? (can'?t see|blind)/i, '疑似卒中表现'],
+  [/vomit(ing|ed)? blood|coughing (up )?blood|black (stool|poop)|heavy bleeding|won'?t stop bleeding/i, '出血'],
+  [/worst headache|sudden(ly)? (severe|bad) headache|thunderclap/i, '突发剧烈头痛'],
+  [/throat (swell|clos)|anaphyla/i, '严重过敏'],
+  [/suicid|kill (my|him|her)self|overdose|poison/i, '中毒/自伤风险'],
+  [/car (crash|accident)|fell from|hit (his|her|their) head|drown|electric shock/i, '严重外伤/意外'],
+  [/no pulse|heart (stopped|racing)/i, '心跳异常'],
 ];
 function dangerCheck(text) { const hits = []; for (const [re, name] of DANGER) if (re.test(text || '')) hits.push(name); return hits; }
 let URG_NEXT = null;
@@ -241,13 +275,13 @@ function urgent(hits, desc, onClose) {
   sheet(`<div class="urgent"><h3>⚠ 可能需要立即处理</h3>
     <div>${hits.length ? hits.map(h => `<span class="tag danger">${esc(h)}</span>`).join('') : '<span class="mut">你点了拨打 120</span>'}</div>
     <ol><li><b>现在拨打 120</b>，说清：地址、谁、出了什么事、几点开始、现在清醒吗</li><li>别让病人独自走动；不要自行喂药、喂水或进食（除非医生、调度员指导）</li><li>记下开始时间；带上医保卡和正在吃的药</li></ol>
-    <div class="row"><a class="btn danger" href="tel:120">📞 拨打 120</a><button class="btn ghost" onclick="showHandover(${J(desc || '')})">交接摘要</button></div>
+    <div class="row"><a class="btn danger" href="tel:${EMER}">📞 拨打 120</a><button class="btn ghost" onclick="showHandover(${J(desc || '')})">交接摘要</button></div>
     <div class="mut xs" style="margin-top:8px">规则来源：常见急症警示词，尚未经临床审核；不能排除未列出的危险情况，拿不准直接拨 120。${desc ? '你写的原话已保存在本机。' : ''}</div></div>
     <button class="btn ghost block" style="margin-top:10px" onclick="closeUrgent()">${onClose ? '关闭，继续刚才的操作' : '关闭'}</button>`, true);
 }
 function closeUrgent() { const f = URG_NEXT; URG_NEXT = null; closeSheet(); if (f) f(); }
 function handoverText(p, desc) {
-  return `【交接摘要】${new Date().toLocaleString('zh-CN')}
+  return `【交接摘要】${new Date().toLocaleString(LANG === 'en' ? 'en-US' : 'zh-CN')}
 患者：${p.name}  ${p.sex || ''} ${p.age ? p.age + '岁' : ''}
 现在情况：${desc || '（未填写）'}
 既往史：${p.history || '未填写'}
@@ -346,7 +380,7 @@ function saveDaily(f, id) {
   if (!Object.keys(v).length) return toast('还没填内容');
   let nid = id;
   if (id) { const e = p.daily.find(x => x.id === id); e.value = v; e.time = time; e.date = date; e.uncertain = false; e.raw = false; e.edited = now(); }
-  else { nid = uid(); p.daily.push({ id: nid, date, time, field: f, value: v, source: '手填', who: ME, at: now() }); }
+  else { nid = uid(); track('rec'); p.daily.push({ id: nid, date, time, field: f, value: v, source: '手填', who: ME, at: now() }); }
   save(); closeSheet(); render();
   const text = fdef(f).name + ' ' + fmtVal(f, v);
   const hits = dangerCheck(text);
@@ -468,7 +502,7 @@ function snapshot(p, days = 14) {
 // ============ 网络与次数 ============
 async function api(path, body, signal) {
   try {
-    const r = await fetch('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ did: DID, ...body }), signal });
+    const r = await fetch('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ did: DID, lang: LANG, ...body }), signal });
     const d = await r.json().catch(() => ({ ok: false, error: 'AI 服务暂时繁忙，请稍后重试' }));
     if (r.status === 429) d.error = '请求太频繁，请稍后再试';
     return d;
@@ -501,7 +535,7 @@ function head(p) {
   const sy = !SY.code ? '☁ 未同步' : syncBusy ? '☁ 同步中…' : syncErr ? '☁ 同步失败' : online() ? '☁ 已同步' : '☁ 暂停';
   return `<div class="top noprint"><span class="pill" onclick="openPatients()">👤 <b>${esc(p.name)}</b> ▾</span><span class="pill" onclick="go('me')">我 · ${esc(ME)}</span><span class="sp"></span><span class="pill ${syncErr ? 'bad' : ''}" onclick="go('sync')">${sy}</span></div>
   ${online() ? '' : '<div class="net noprint">没有网络：可以继续记，联网后再整理</div>'}
-  <a class="sos noprint" href="tel:120">📞 拨打 120</a>`;
+  <a class="sos noprint" href="tel:${EMER}">📞 拨打 120</a>`;
 }
 const back = (to, t) => `<button class="back noprint" onclick="history.length>1?history.back():go('${to}')">‹ ${t || '返回'}</button>`;
 
@@ -685,7 +719,7 @@ async function askGo(force) {
   const p = P();
   const cs = { id: uid(), mode: 'v1', question: q, createdAt: now(), who: ME, versions: [], qa: [], status: 'queued' };
   if (!online()) { p.cases.push(cs); save(); go('ask', null, true); return toast('问题已保存，联网后自动发送'); }
-  p.cases.push(cs); save();
+  p.cases.push(cs); save(); track('ask');
   $('askBtn').disabled = true; $('askBtn').innerHTML = '<span class="spin"></span> GPT 正在看资料…';
   $('ans').innerHTML = '<div class="card" style="margin-top:10px"><div class="skel" style="width:40%"></div><div class="skel"></div><div class="skel" style="width:70%"></div><div class="mut xs">还在整理，可以先去做别的，好了会出现在「时间线 → AI」</div></div>';
   await runCase(cs);
@@ -705,7 +739,7 @@ async function sendQueued() {
 }
 function ansCard(cs) {
   const a = cs.answer || {};
-  return `${a.urgent === 'now' ? `<div class="note danger" style="margin-top:10px"><b>⚠ ${esc(a.urgent_reason || '可能需要立即处理')}</b><div class="row" style="margin-top:6px"><a class="btn danger sm" href="tel:120">📞 拨打 120</a></div></div>` : ''}
+  return `${a.urgent === 'now' ? `<div class="note danger" style="margin-top:10px"><b>⚠ ${esc(a.urgent_reason || '可能需要立即处理')}</b><div class="row" style="margin-top:6px"><a class="btn danger sm" href="tel:${EMER}">📞 拨打 120</a></div></div>` : ''}
   <div class="card" style="margin-top:10px"><b>结论</b><div>${esc(a.conclusion)}</div>
   ${arr(a.basis).length ? `<b style="display:block;margin-top:8px">依据</b>${arr(a.basis).map(x => `<div class="mut tap" onclick="go('tl','${/血糖|血压/.test(x.text || x) ? '指标' : '全部'}')" style="color:var(--pri)">${esc(x.text || x)}${x.ref ? ' [' + esc(x.ref) + ']' : ''} ›</div>`).join('')}` : ''}
   ${arr(a.need).length ? `<b style="display:block;margin-top:8px">还需要知道</b><div class="mut">${arr(a.need).map(esc).join('；')}</div>` : ''}
@@ -774,7 +808,7 @@ V.visit = p => {
     <div class="noprint">${sugs.map(s => `<button class="sug" onclick="addVisitQ(${J(s)});render()">＋ ${esc(s)}</button>`).join('')}
     <div class="row" style="margin-top:8px"><input type="text" id="nq" placeholder="＋ 自己写一个问题" onkeydown="if(event.key==='Enter')addOwnQ()"><button class="btn sm" onclick="addOwnQ()">加</button></div></div>
     <div class="mut xs" style="margin-top:10px">家属记录整理，AI 内容已标注，仅供医生参考。</div></div>
-  <div class="g2 noprint"><button class="btn" onclick="window.print()">打印 / 存 PDF</button><button class="btn sec2" onclick="shareVisit()">发给家人</button></div>
+  <div class="g2 noprint"><button class="btn" onclick="track('visit');window.print()">打印 / 存 PDF</button><button class="btn sec2" onclick="shareVisit()">发给家人</button></div>
   <div class="row noprint" style="margin-top:8px"><button class="btn ghost sm" onclick="copy(visitText())">复制文字</button>${p.visitQs.length ? `<span class="sp"></span><button class="btn ghost sm" onclick="clearQs()">看完了，清空问题</button>` : ''}</div>
   <style>.printonly{display:none}@media print{.printonly{display:block}}</style>`;
 };
@@ -784,9 +818,10 @@ function addOwnQ() { const v = val('nq'); if (!v) return; addVisitQ(v); render()
 function clearQs() { const p = P(); const old = p.visitQs; p.visitQs = []; save(); render(); undoFn('已清空', () => { p.visitQs = old.map(q => ({ ...q, id: uid() })); save(); render(); }); }
 function visitText() { const el = $('visitDoc'); if (!el) return ''; const c = el.cloneNode(true); c.querySelectorAll('.noprint,textarea').forEach(x => x.remove()); return c.innerText.replace(/[↑↓×]\n/g, '').replace(/\n{3,}/g, '\n\n'); }
 function shareVisit() {
+  track('visit');
   if (!online()) return toast('需要联网才能发给家人');
   if (SY.code) { syncNow(); toast('已同步，家人打开「就医单」就能看到'); }
-  else if (navigator.share) navigator.share({ title: '就医沟通单', text: visitText() }).catch(() => { });
+  else if (navigator.share) navigator.share({ title: TT('就医沟通单'), text: visitText() }).catch(() => { });
   else copy(visitText());
 }
 
@@ -800,6 +835,7 @@ V.me = p => `${head(p)}<div class="sec">我的</div>
   <div class="card tap" onclick="go('vip')"><div class="row"><b>会员与次数</b><span class="sp"></span><span class="lock">会员</span></div><div class="mut">本月：问 AI 已用 ${Q.ask.used}/${Q.ask.limit} · 截图识别 ${Q.ocr.used}/${Q.ocr.limit}</div></div>
   <div class="card"><b>备份</b><div class="mut" id="usage">资料存在这台设备的浏览器里，换手机或清缓存前请先导出。</div>
     <div class="row wrapr" style="margin-top:8px"><button class="btn sm ghost" onclick="exportData()">导出备份</button><label class="btn sm ghost">导入备份<input type="file" accept=".json" class="hide" onchange="importData(this)"></label></div></div>
+  <div class="card"><b>${LANG === 'en' ? 'Language' : '语言 / Language'}</b><div class="row" style="margin-top:6px"><button class="btn sm ${LANG === 'zh' ? '' : 'ghost'}" onclick="setLang('zh')">中文</button><button class="btn sm ${LANG === 'en' ? '' : 'ghost'}" onclick="setLang('en')">English</button></div></div>
   <div class="card"><b>隐私与说明</b><div class="mut">资料只在本机；同步只存密文，服务器看不到内容。本工具不做诊断，AI 内容都需医生确认，紧急情况拨 120。代码开源：github.com/jinhuadeng/family-health-record</div></div>
   <button class="btn ghost block" style="color:var(--danger)" onclick="delPatient()">删除「${esc(p.name)}」的全部资料</button>`;
 function recorders() { const p = P(); return [...new Set([...p.daily, ...p.events, ...p.docs].map(x => x.who).filter(Boolean))].slice(0, 6); }
@@ -902,7 +938,7 @@ async function startRec(hold) {
     if (!online()) { openRec('type'); return toast('没有网络，语音要联网才能转文字；可以先打字'); }
     sheet('<div class="row" style="justify-content:center;padding:30px 0"><span class="spin"></span>　正在听写…</div>', true);
     try {
-      const res = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
+      const res = await fetch('/api/transcribe?lang=' + LANG, { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
       const j = await res.json().catch(() => ({}));
       if (!j.ok) throw new Error(j.error || '没听清');
       beginOrganize(j.text, '语音');
@@ -962,7 +998,7 @@ function paintNote() {
   const q = NOTE.asked.length >= 2 ? null : (d.question && d.question.q ? d.question : ruleQuestion(NOTE.items));
   if (q) d.question = q;
   const unc = NOTE.items.filter(x => x.uncertain).length, okN = NOTE.items.length - unc;
-  sheet(`${d.danger ? `<div class="note danger"><b>⚠ ${esc(d.danger_reason || '可能需要紧急处理')}</b><div class="row" style="margin-top:6px"><a class="btn danger sm" href="tel:120">📞 拨打 120</a></div></div>` : ''}
+  sheet(`${d.danger ? `<div class="note danger"><b>⚠ ${esc(d.danger_reason || '可能需要紧急处理')}</b><div class="row" style="margin-top:6px"><a class="btn danger sm" href="tel:${EMER}">📞 拨打 120</a></div></div>` : ''}
     <h3>整理好了，确认一下</h3><div class="mut" style="margin:4px 0 8px">不对的取消勾选。记录人：${esc(ME)}</div>
     ${unc ? `<div class="note warn">拆出 ${okN} 条，${unc} 条没看准，已标「待核对」：保存后不进统计和就医单，之后可以核对</div>` : ''}
     ${NOTE.items.map((it, i) => `<label class="chk ${it.uncertain ? 'pending' : ''}"><input type="checkbox" ${it.keep ? 'checked' : ''} onchange="NOTE.items[${i}].keep=this.checked"><div style="flex:1;min-width:0">
@@ -982,6 +1018,7 @@ function answerNote() {
   runOrganize();
 }
 function commitNote() {
+  track('rec');
   const p = P(); const ids = [];
   for (const it of NOTE.items.filter(x => x.keep)) {
     const date = /^\d{4}-\d{2}-\d{2}$/.test(it.date || '') ? it.date : today();
@@ -1064,6 +1101,7 @@ function paintDoc() {
     <div class="row" style="margin-top:8px"><button class="btn ghost" style="flex:1" onclick="saveDoc(false)">先保存，稍后核对</button><button class="btn ghost" onclick="saveDoc(null)">只存图片</button></div>`}`, true);
 }
 function saveDoc(checked) {
+  track('doc');
   const p = P(), d = DOCQ.shift();
   const doc = { id: uid(), no: nextNo(p, 'D'), title: d.title || '资料', date: d.date, source: d.source, text: d.text, origin: '报告', docType: d.docType, cgm: checked === null ? [] : d.cgm, addedAt: now(), who: ME };
   if (checked !== null && d.cgm.length && !checked) doc.cgmPending = true;
@@ -1377,11 +1415,11 @@ function undoFn(msg, fn) { toast(msg, '撤销', fn); }
 function undoToast(msg, ids) {
   undoFn(msg, () => { const p = P(); for (const k of ['daily', 'events', 'todos', 'notes', 'docs']) p[k] = p[k].filter(x => !ids.includes(x.id) && !ids.includes(x.ev)); save(); render(); toast('已撤销'); });
 }
-function copy(t) { navigator.clipboard?.writeText(t).then(() => toast('已复制，可以粘贴到微信'), () => prompt('复制下面的文字：', t)); }
+function copy(t) { t = TT(t); navigator.clipboard?.writeText(t).then(() => toast('已复制，可以粘贴到微信'), () => prompt('复制下面的文字：', t)); }
 function voice(id) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return toast('这个浏览器不支持网页语音，请用输入法键盘上的🎤');
-  const r = new SR(); r.lang = 'zh-CN'; r.interimResults = false;
+  const r = new SR(); r.lang = LANG === 'en' ? 'en-US' : 'zh-CN'; r.interimResults = false;
   const el = $(id); toast('请说话…');
   r.onresult = e => { el.value += e.results[0][0].transcript; };
   r.onerror = () => toast('没听清，靠近一点再说，或用输入法的语音键');
@@ -1393,6 +1431,8 @@ load().then(async () => {
   if (await upgrade()) save();
   try { history.replaceState({ v: 'today' }, ''); } catch (e) { }
   render(); checkSyncLink(); syncNow(); loadQuota(); sendQueued();
+  track('pv'); if (NEW_DEVICE) track('new');
+  try { if (localStorage.getItem('hb.day') !== today()) { localStorage.setItem('hb.day', today()); track('dau'); } } catch (e) { }
 });
 </script>
 </body>

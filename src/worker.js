@@ -44,6 +44,11 @@ const SYNTH_SCHEMA = `输出 JSON 结构：
 "verify_list":["待核实/待医生确认事项"],
 "doctor_summary":"给医生看的 150 字内摘要：主诉、时间线、关键资料、用药过敏、家属关心的问题"}`;
 
+// 英文版：自由文本用英文，枚举值保持原样（数据在中英文设备之间同步，枚举不能变）
+const EN_NOTE = `
+LANGUAGE OVERRIDE: the family member reads English. Write every free-text value (conclusion, basis, need, ask_doctor, go_now, concern, text, title, headline, question, why, danger_reason, urgent_reason, etc.) in plain, simple English. This overrides any instruction to write in Chinese. Keep every enum value (field keys, kind, type, when, taken, amount, status, quality, doc_type, flag, urgent) EXACTLY as listed in the schema, even if it is Chinese. "quote" stays the user's original words.`;
+const en = body => body && body.lang === 'en';
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 }
@@ -151,7 +156,7 @@ cgm 里 tir 是目标范围内时间百分比（数字，不带 %），low_pct �
   const q = await quotaCheck(env, 'ocr', body.did, req);
   if (!q.ok) return json(q, q.status || 402);
   try {
-    const r = await chatJSON(env, VISION, [{ role: 'system', content: sys }, { role: 'user', content }], 90000);
+    const r = await chatJSON(env, VISION, [{ role: 'system', content: sys + (en(body) ? EN_NOTE : '') }, { role: 'user', content }], 90000);
     const used = await quotaBump(env, 'ocr', body.did, req);
     return json({ ok: true, model: r.model, data: r.data, quota: { ocr: used } });
   } catch (e) {
@@ -175,7 +180,7 @@ async function handleAsk(env, body, req) {
   const q = await quotaCheck(env, 'ask', body.did, req);
   if (!q.ok) return json(q, q.status || 402);
   const msgs = [
-    { role: 'system', content: BASE_RULES + '\n' + ASK_SCHEMA },
+    { role: 'system', content: BASE_RULES + '\n' + ASK_SCHEMA + (en(body) ? EN_NOTE : '') },
     { role: 'user', content: `【用户问题】${question}\n【资料快照】\n${String(body.snapshot || '').slice(0, 24000)}` },
   ];
   let last = '';
@@ -259,14 +264,14 @@ function toB64(buf) {
   return btoa(s);
 }
 
-async function handleTranscribe(env, req) {
+async function handleTranscribe(env, req, lang) {
   const buf = await req.arrayBuffer();
   if (buf.byteLength < 800) return json({ ok: false, error: '没录到声音，请再说一次' }, 400);
   if (buf.byteLength > 12 * 1024 * 1024) return json({ ok: false, error: '录音太长了，请控制在 2 分钟以内' }, 413);
   try {
     const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
-      audio: toB64(buf), language: 'zh', task: 'transcribe', vad_filter: true,
-      initial_prompt: '以下是家属口述老人的健康情况，包括血压、血糖、心率、吃饭、大小便、睡眠、症状、用药和看病经过，使用简体中文和标点。',
+      audio: toB64(buf), language: lang === 'en' ? 'en' : 'zh', task: 'transcribe', vad_filter: true,
+      initial_prompt: lang === 'en' ? 'A family member describes an older parent\'s health: blood pressure, blood sugar, heart rate, meals, bowel movements, sleep, symptoms, medicines and doctor visits.' : '以下是家属口述老人的健康情况，包括血压、血糖、心率、吃饭、大小便、睡眠、症状、用药和看病经过，使用简体中文和标点。',
     });
     const text = String(r?.text || '').trim();
     if (!text) return json({ ok: false, error: '没听清，请靠近麦克风再说一次' }, 422);
@@ -308,7 +313,7 @@ async function handleOrganize(env, body) {
   const asked = (body.asked || []).map(q => '- ' + q).join('\n') || '无';
   const custom = (body.custom || []).slice(0, 20).map(c => `- field="${c.key}"：${c.name}（${{ num: '数值 value {val}' + (c.unit ? '，单位 ' + c.unit : ''), yn: '有/无 value {yn: 有|无, note}', score: '0-10 分 value {score, note}', text: '文字 value {note}' }[c.kind] || '文字 value {note}'}）`).join('\n');
   const user = `【当前时间】${body.now}\n【患者】${body.profile || ''}\n${custom ? '【额外的每日记录项】原话涉及这些时，用对应 field 记为 daily：\n' + custom + '\n' : ''}【已经问过的问题】\n${asked}\n${(body.asked || []).length >= 2 ? '已问满两次，question 必须为 null。\n' : ''}【记录原文】\n${text}`;
-  const msgs = [{ role: 'system', content: ORGANIZE_SYS }, { role: 'user', content: user }];
+  const msgs = [{ role: 'system', content: ORGANIZE_SYS + (en(body) ? EN_NOTE : '') }, { role: 'user', content: user }];
   for (const cfg of [SLOTS.A, SLOTS.D]) {
     try {
       const r = await chatJSON(env, cfg, msgs, 45000);
@@ -362,9 +367,77 @@ async function handleVault(env, req, parts) {
   return json({ error: 'method' }, 405);
 }
 
+// ---------- 访问统计：只记按天汇总的计数（国家、来源网站、渠道、语言），不记 IP、设备或任何健康内容 ----------
+const HIT_KINDS = new Set(['pv', 'dau', 'new', 'rec', 'ask', 'doc', 'visit', 'sync']);
+function day8() { return new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); }
+async function handleHit(env, body, req) {
+  const kind = String(body.kind || '');
+  if (!HIT_KINDS.has(kind) || !env.DB) return json({ ok: true });
+  const clean = (v, re, n) => { v = String(v || '').toLowerCase().slice(0, n); return re.test(v) ? v : ''; };
+  const ref = clean(body.ref, /^[a-z0-9.-]+$/, 60), src = clean(body.src, /^[a-z0-9_.-]+$/, 30);
+  const lang = body.lang === 'en' ? 'en' : 'zh', cc = String(req.cf?.country || 'XX').slice(0, 2);
+  const k = [day8(), kind, cc, lang, ref, src].join('|');
+  await env.DB.prepare('INSERT INTO stats (k, n, updated) VALUES (?, 1, ?) ON CONFLICT(k) DO UPDATE SET n = n + 1, updated = excluded.updated').bind(k, Date.now()).run();
+  return json({ ok: true });
+}
+
+// ---------- 首页语言：?lang= > Cookie > IP 所在地（中国大陆/港澳台 → 中文）> 浏览器语言 ----------
+const ZH_CC = new Set(['CN', 'HK', 'MO', 'TW']);
+function pickLang(req, url) {
+  const q = url.searchParams.get('lang');
+  if (q === 'en' || q === 'zh') return { lang: q, set: true };
+  const c = (req.headers.get('cookie') || '').match(/(?:^|;\s*)hblang=(en|zh)/);
+  if (c) return { lang: c[1] };
+  if (ZH_CC.has(req.cf?.country)) return { lang: 'zh' };
+  if (/^zh/i.test(req.headers.get('accept-language') || '')) return { lang: 'zh' };
+  return { lang: req.cf?.country ? 'en' : 'zh' };
+}
+// 各国急救电话（英文界面显示；没列到的国家用 112，大多数手机在任何国家都能拨通）
+const EMER_CC = { US: '911', CA: '911', PR: '911', MX: '911', PH: '911', GB: '999', IE: '112', AU: '000', NZ: '111', IN: '112', SG: '995', MY: '999', JP: '119', KR: '119', TH: '1669', ZA: '10177', AE: '998', SA: '997', BR: '192', AR: '107' };
+const EN_STATIC = `<h1>Family Health Record: a free health log for caring for aging parents</h1>
+<p><b>What it is:</b> a free, no-signup web app for families. When a parent is ill or needs watching over time, keep daily notes and medical documents in one place, in time order.</p>
+<p><b>Who it's for:</b> adult children and family caregivers, especially those who go along to doctor visits and need to explain "how the last few days went".</p>
+<h2>How it works</h2><ol>
+<li><b>Say it:</b> hold to talk, e.g. "Morning BP 135/80, a bit dizzy after breakfast" — it is split into blood pressure, meals and symptoms for you to confirm.</li>
+<li><b>Snap it:</b> lab results, test reports, prescriptions and CGM app screenshots are read into key values for you to check.</li>
+<li><b>See trends:</b> blood pressure and blood sugar against the targets you set, at a glance.</li>
+<li><b>Visit sheet:</b> one page for the doctor: reason for the visit, results vs targets, medicines and allergies, top questions.</li>
+<li><b>Log together:</b> siblings share one record with a sync code; each entry shows who logged it; data is encrypted on the device before upload.</li></ol>
+<h2>Privacy and limits</h2>
+<p>Data stays in your own browser; export or delete it any time. This tool only records and organizes, <b>it does not diagnose</b>. For chest pain, slurred speech, one-sided weakness or confusion, call your local emergency number.</p>
+<p>Made by Yuhua Tech. Open source.</p>`;
+const EN_META = {
+  title: 'Family Health Record — a free voice health log for caring for aging parents',
+  desc: 'Family Health Record is a free, no-signup health log for family caregivers: say one sentence to log blood pressure, blood sugar, medicines and symptoms; snap lab reports and glucose screenshots; get a timeline and a one-page summary for the doctor. Data stays in your own browser. Not a medical device.',
+};
+async function serveHome(req, env, url) {
+  const { lang, set } = pickLang(req, url);
+  const emer = EMER_CC[req.cf?.country] || '112';
+  const res = await env.ASSETS.fetch(new Request(new URL('/', url), req));
+  if (!res.ok || !(res.headers.get('content-type') || '').includes('text/html')) return res;
+  let rw = new HTMLRewriter()
+    .on('html', { element(e) { e.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN'); } })
+    .on('head', { element(e) { e.prepend(`<script>window.HB_LANG=${JSON.stringify(lang)};window.HB_EMER=${JSON.stringify(emer)}</script>` + (lang === 'en' ? '<script src="/i18n-en.js"></script>' : ''), { html: true }); } })
+    .on('head', { element(e) { e.append(`<link rel="alternate" hreflang="zh-CN" href="https://health.xiaowen.ai/?lang=zh"><link rel="alternate" hreflang="en" href="https://health.xiaowen.ai/?lang=en"><link rel="alternate" hreflang="x-default" href="https://health.xiaowen.ai/">`, { html: true }); } });
+  if (lang === 'en') rw = rw
+    .on('title', { element(e) { e.setInnerContent(EN_META.title); } })
+    .on('meta[name="description"]', { element(e) { e.setAttribute('content', EN_META.desc); } })
+    .on('meta[property="og:title"]', { element(e) { e.setAttribute('content', EN_META.title); } })
+    .on('meta[property="og:description"]', { element(e) { e.setAttribute('content', EN_META.desc); } })
+    .on('meta[property="og:site_name"]', { element(e) { e.setAttribute('content', 'Family Health Record'); } })
+    .on('section.static', { element(e) { e.setInnerContent(EN_STATIC, { html: true }); } })
+    .on('script[type="application/ld+json"]', { element(e) { e.setInnerContent(JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebApplication', name: 'Family Health Record', url: 'https://health.xiaowen.ai/', applicationCategory: 'HealthApplication', operatingSystem: 'Web', inLanguage: 'en', isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, description: EN_META.desc }), { html: true }); } });
+  const out = rw.transform(res);
+  const h = new Headers(out.headers);
+  h.set('cache-control', 'private, no-cache'); h.set('vary', 'cookie, accept-language');
+  if (set) h.append('set-cookie', `hblang=${lang}; Path=/; Max-Age=31536000; SameSite=Lax; Secure`);
+  return new Response(out.body, { status: out.status, headers: h });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return serveHome(req, env, url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     if (req.method === 'GET' && url.pathname === '/api/models')
       return json({ slots: Object.fromEntries(Object.entries(SLOTS).map(([k, v]) => [k, { provider: v.provider, model: v.model }])), synth: { provider: SYNTH.provider, model: SYNTH.model } });
@@ -377,7 +450,8 @@ export default {
       if (!success) return json({ ok: false, error: '请求太频繁，请稍后再试' }, 429);
     }
     if (isVault) return handleVault(env, req, url.pathname.slice('/api/vault/'.length).split('/'));
-    if (url.pathname === '/api/transcribe') return handleTranscribe(env, req);
+    if (url.pathname === '/api/transcribe') return handleTranscribe(env, req, url.searchParams.get('lang'));
+    if (url.pathname === '/api/hit') return handleHit(env, await req.json().catch(() => ({})), req);
     const body = await req.json().catch(() => ({}));
     if (url.pathname === '/api/organize') return handleOrganize(env, body);
     if (url.pathname === '/api/ask') return handleAsk(env, body, req);
