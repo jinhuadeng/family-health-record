@@ -74,6 +74,14 @@ wrangler deploy
 
 从旧版升级的部署：再跑一次 `schema.sql` 即可（只新增 `quota`、`interest` 两张表，不动已有数据）。
 
+## 请作者喝杯咖啡
+
+这个工具免费、开源。如果它帮到了你和家人，可以用微信扫码赞赏，支持服务器和 AI 费用。
+
+If this helped your family, you can buy the author a coffee via WeChat:
+
+<img src="docs/wechat-reward.png" width="200" alt="微信赞赏码 WeChat reward code">
+
 ## 许可证
 
 MIT
