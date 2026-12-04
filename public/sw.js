@@ -1,6 +1,6 @@
 // 家人健康簿 · Service Worker：让网页能「安装到桌面」，断网时也能打开（资料本来就存在本机）。
 // 只缓存页面外壳；/api 一律走网络，不缓存任何健康内容。
-const C = 'hb-shell-v2';
+const C = 'hb-shell-v3';
 const SHELL = ['/', '/i18n-en.js', '/manifest.webmanifest', '/icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).catch(() => 0)); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
