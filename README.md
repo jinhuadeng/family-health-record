@@ -8,6 +8,12 @@
 
 > 只做记录和整理，不是医疗器械，不做诊断。胸痛、说话不清、一侧手脚无力、意识不清等紧急情况，请直接拨打 120。
 
+## 宣传片（2 分钟）
+
+[![家人健康簿宣传片](docs/promo-cover.jpg)](https://github.com/jinhuadeng/family-health-record/releases/download/v1.0/family-health-record-promo-zh.mp4)
+
+点图片播放 / 下载（1080p，22 MB）。片中资料均为虚构示例。
+
 ## 截图
 
 <table>
