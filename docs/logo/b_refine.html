@@ -1,0 +1,39 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>B 问一问 精修</title>
+<style>
+body{margin:0;background:#f5f3ee;font-family:'Noto Sans SC','Microsoft YaHei',sans-serif;color:#1f2a28}
+#sheet{width:1600px;padding:46px 60px;box-sizing:border-box}
+h1{font-size:32px;margin:0 0 6px}.sub{color:#6b7472;font-size:18px;margin-bottom:30px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:26px}
+.c{background:#fff;border-radius:22px;padding:26px 24px;box-shadow:0 4px 20px rgba(0,0,0,.06)}
+.tag{display:inline-block;background:#1f2a28;color:#fff;font-weight:700;border-radius:8px;padding:2px 12px;font-size:20px}
+.rec{background:#c2410c}
+.nm{font-size:24px;font-weight:800;margin:10px 0 4px}.why{font-size:16px;color:#5f6b68;line-height:1.6;min-height:52px}
+.big{display:flex;justify-content:center;margin:20px 0 18px}
+.row{display:flex;align-items:center;gap:18px;justify-content:center;margin-bottom:16px}
+.sm{display:flex;align-items:flex-end;gap:14px}
+.phone{display:flex;gap:14px;justify-content:center;background:linear-gradient(#5b6f8a,#9aa9b8);border-radius:18px;padding:16px 10px 10px;margin-bottom:16px}
+.app{display:flex;flex-direction:column;align-items:center;gap:6px;color:#fff;font-size:13px;text-shadow:0 1px 2px rgba(0,0,0,.3)}
+.lock{display:flex;align-items:center;gap:12px;justify-content:center;border-top:1px dashed #e4e1d9;padding-top:16px}
+.lock b{font-family:'Noto Serif SC',serif;font-size:28px;letter-spacing:3px}
+</style></head><body><div id="sheet">
+<h1>家人健康簿 · B「问一问」精修</h1><div class="sub">按已认可的图标风格（米白底 + 黑细线象形 + 有含义才加一点颜色）重画。心 = 关心家人、也是健康；气泡 = 先问一问。</div>
+<div class="grid" id="g"></div></div>
+<script>
+const BUB = 'M25 30 H75 a9 9 0 0 1 9 9 V60 a9 9 0 0 1 -9 9 H47 L33 80 V69 H25 a9 9 0 0 1 -9 -9 V39 a9 9 0 0 1 9 -9 Z';
+const HEART = 'M50 60 s-12 -7 -12 -14.5 a6.5 6.5 0 0 1 12 -3.4 a6.5 6.5 0 0 1 12 3.4 c0 7.5 -12 14.5 -12 14.5z';
+const M = {
+  B1: ['线框气泡 + 红心', '最贴「每日衣橱」：黑细线气泡，里面一颗实心红心。红心有含义（关心/健康），不是未读提醒的小圆点。', true,
+    `<path d="${BUB}" fill="none" stroke="#1f2a28" stroke-width="3.4" stroke-linejoin="round"/><path d="${HEART}" fill="#c8102e"/>`],
+  B2: ['线框气泡 + 线框心', '全部黑线、零颜色，最克制；小尺寸时心会变弱。', false,
+    `<path d="${BUB}" fill="none" stroke="#1f2a28" stroke-width="3.4" stroke-linejoin="round"/><path d="${HEART}" fill="none" stroke="#1f2a28" stroke-width="3" stroke-linejoin="round"/>`],
+  B3: ['线框气泡 + 品牌绿心', '保留产品原来的青绿色做心，和网站主色一致；但米白底上绿色没红色醒目。', false,
+    `<path d="${BUB}" fill="none" stroke="#1f2a28" stroke-width="3.4" stroke-linejoin="round"/><path d="${HEART}" fill="#0f766e"/>`],
+};
+const icon = (k, s) => `<svg width="${s}" height="${s}" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#EFE9DF"/>${M[k][3]}</svg>`;
+const ref = s => `<svg width="${s}" height="${s}" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#EFE9DF"/><path d="M50 30 a6 6 0 1 1 6 6 v4 L82 62 H18 L44 40" fill="none" stroke="#1f2a28" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="56" cy="24" r="4" fill="#c8102e"/></svg>`;
+document.getElementById('g').innerHTML = Object.keys(M).map(k => `<div class="c"><span class="tag ${M[k][2] ? 'rec' : ''}">${k}${M[k][2] ? ' 推荐' : ''}</span><div class="nm">${M[k][0]}</div><div class="why">${M[k][1]}</div>
+  <div class="big">${icon(k, 220)}</div>
+  <div class="row"><div class="sm">${icon(k, 48)}${icon(k, 32)}${icon(k, 20)}</div></div>
+  <div class="phone"><div class="app">${ref(60)}衣橱示意</div><div class="app">${icon(k, 60)}健康簿</div><div class="app">${ref(60)}衣橱示意</div></div>
+  <div class="lock">${icon(k, 52)}<b>家人健康簿</b></div></div>`).join('');
+</script></body></html>

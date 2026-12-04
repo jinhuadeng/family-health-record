@@ -1,0 +1,43 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>家人健康簿 logo 方向</title>
+<style>
+body{margin:0;background:#f5f3ee;font-family:'Noto Sans SC','Microsoft YaHei',sans-serif;color:#1f2a28}
+#sheet{width:1600px;padding:50px 60px;box-sizing:border-box}
+h1{font-size:34px;margin:0 0 6px}.sub{color:#6b7472;font-size:18px;margin-bottom:34px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:26px}
+.c{background:#fff;border-radius:22px;padding:28px 24px;box-shadow:0 4px 20px rgba(0,0,0,.06)}
+.tag{display:inline-block;background:#0f766e;color:#fff;font-weight:700;border-radius:8px;padding:2px 12px;font-size:20px}
+.nm{font-size:26px;font-weight:800;margin:10px 0 4px}.why{font-size:16px;color:#5f6b68;line-height:1.6;min-height:78px}
+.big{display:flex;justify-content:center;margin:22px 0 18px}
+.row{display:flex;align-items:center;gap:18px;justify-content:center;margin-bottom:18px}
+.sm{display:flex;align-items:flex-end;gap:14px}
+.lock{display:flex;align-items:center;gap:12px;justify-content:center;border-top:1px dashed #e4e1d9;padding-top:18px}
+.lock b{font-family:'Noto Serif SC',serif;font-size:30px;letter-spacing:3px}
+.dark{background:#1f2a28;border-radius:14px;padding:10px 16px;display:flex;gap:10px;align-items:center;color:#fff;font-size:15px}
+</style></head><body><div id="sheet">
+<h1>家人健康簿 · 新 logo 四个方向</h1><div class="sub">定位：全家人的 AI 健康助理 · 照顾家人，心里有数｜每个方向依次展示：桌面图标 / 小尺寸（48、32、20px）/ 横版组合</div>
+<div class="grid" id="g"></div></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+<linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14b8a6"/><stop offset="1" stop-color="#0f766e"/></linearGradient>
+<linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fb923c"/><stop offset="1" stop-color="#ea580c"/></linearGradient>
+</defs></svg>
+<script>
+const W = 'stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"';
+const M = {
+  A: ['家 + 心跳', '屋顶下面是一条心电线：家里每个人的健康，都在这一屋檐下。最直白地说「家人 + 健康」。', 'url(#tg)',
+      `<path d="M25 47 L50 26 L75 47" ${W}/><path d="M14 63 H33 L40 50 L49 76 L58 40 L65 63 H86" ${W}/>`],
+  B: ['问一问', '对话气泡里一颗心：焦虑时先问它。对应新的主动作「说说怎么了」，一看就是 AI 助理。', 'url(#tg)',
+      `<path d="M24 28 H76 a8 8 0 0 1 8 8 V62 a8 8 0 0 1 -8 8 H46 L32 81 V70 H24 a8 8 0 0 1 -8 -8 V36 a8 8 0 0 1 8 -8 Z" fill="#fff"/>
+       <path d="M50 62 s-13 -7.5 -13 -16 a7 7 0 0 1 13 -3.5 a7 7 0 0 1 13 3.5 c0 8.5 -13 16 -13 16z" fill="#0f766e"/>`],
+  C: ['一本簿子', '翻开的本子，中缝穿过一条心电线：呼应名字里的「簿」，记得每个家人的病史。', 'url(#tg)',
+      `<path d="M16 33 Q33 26 50 35 Q67 26 84 33 V71 Q67 64 50 73 Q33 64 16 71 Z" fill="#fff"/>
+       <path d="M24 52 H36 L41 43 L48 61 L54 46 L58 52 H76" stroke="#0f766e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`],
+  D: ['一家人', '心形的两瓣是爸爸妈妈的肩膀，头在上面，孩子在心里：一家人抱在一起。最暖，也最不像医疗。', 'url(#wg)',
+      `<circle cx="34" cy="25" r="8" fill="#fff"/><circle cx="66" cy="25" r="8" fill="#fff"/>
+       <path d="M50 84 C28 70 16 58 16 48 A16 16 0 0 1 50 44 A16 16 0 0 1 84 48 C84 58 72 70 50 84Z" ${W}/><circle cx="50" cy="61" r="7" fill="#fff"/>`],
+};
+const icon = (k, s, r = .22) => `<svg width="${s}" height="${s}" viewBox="0 0 100 100"><rect width="100" height="100" rx="${100 * r}" fill="${M[k][2]}"/>${M[k][3]}</svg>`;
+document.getElementById('g').innerHTML = Object.keys(M).map(k => `<div class="c"><span class="tag">${k}</span><div class="nm">${M[k][0]}</div><div class="why">${M[k][1]}</div>
+  <div class="big">${icon(k, 210)}</div>
+  <div class="row"><div class="sm">${icon(k, 48)}${icon(k, 32)}${icon(k, 20)}</div><div class="dark">${icon(k, 26)}健康簿</div></div>
+  <div class="lock">${icon(k, 54)}<b>家人健康簿</b></div></div>`).join('');
+</script></body></html>
