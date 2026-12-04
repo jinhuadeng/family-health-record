@@ -14,6 +14,12 @@
 <meta name="twitter:card" content="summary">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"家人健康簿","url":"https://health.xiaowen.ai/","applicationCategory":"HealthApplication","operatingSystem":"Web","inLanguage":"zh-CN","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"},"description":"给照顾家里老人、病人的家属用的健康记录网页：语音记每日情况（血压、血糖、用药、饮食、睡眠、不舒服），拍照识别化验单、病历和动态血糖截图，自动整理成时间线和就医单；资料默认只存在本机浏览器，可端到端加密同步给家人。仅作记录和整理，不替代医生诊断。","publisher":{"@type":"Organization","name":"宇华科技","url":"https://xiaowen.ai/"}}</script>
 <meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="健康簿">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230f766e'/><path d='M32 48s-14-8.5-14-19a8 8 0 0 1 14-5 8 8 0 0 1 14 5c0 10.5-14 19-14 19z' fill='white'/></svg>">
 <style>
 /* 方向 A「温和医护」· 令牌与组件（来自设计稿 proto/a.css） */
@@ -69,6 +75,13 @@ h1,h2,h3{margin:0}
 textarea{min-height:88px;resize:vertical}
 ::placeholder{color:#8a9491}
 label.f{display:block;margin:10px 0 4px;color:var(--mut);font-size:var(--fs-s)}
+.inst{display:flex;align-items:center;gap:10px;background:linear-gradient(135deg,#e7f3f1,#fff);border:1.5px solid #bfe3dd}
+.inst .ic{flex:none;width:44px;height:44px;border-radius:12px;background:linear-gradient(145deg,#14b8a6,#0f766e);color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center}
+.inst .x{color:var(--mut);padding:6px;cursor:pointer;font-size:18px;line-height:1}
+.steps{margin:10px 0 4px;padding:0;list-style:none;counter-reset:st}.steps li{counter-increment:st;display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(st);flex:none;width:26px;height:26px;border-radius:50%;background:var(--pri);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:14px}
+.wxarrow{position:fixed;right:14px;top:6px;z-index:120;font-size:44px;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.4);animation:wxa 1s ease-in-out infinite alternate;pointer-events:none}
+@keyframes wxa{to{transform:translate(4px,-6px)}}
 .note{border-radius:var(--r-s);padding:9px 12px;font-size:var(--fs-s);margin-bottom:var(--s2)}
 .note.info{background:var(--info-soft);color:var(--info)}.note.warn{background:var(--warn-soft);color:var(--warn)}.note.danger{background:var(--danger-soft);color:var(--danger)}
 .hero{background:linear-gradient(135deg,var(--pri),var(--pri-2));color:#fff;border-radius:var(--r-l);padding:14px;display:flex;align-items:center;gap:12px;box-shadow:var(--sh-hero);cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation;border:0;width:100%;text-align:left}
@@ -223,6 +236,51 @@ function track(kind) {
     if (navigator.sendBeacon) navigator.sendBeacon('/api/hit', new Blob([body], { type: 'application/json' }));
     else fetch('/api/hit', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => { });
   } catch (e) { }
+}
+
+// ============ 下载到桌面（PWA 安装）：安卓/电脑一键安装，苹果引导「添加到主屏幕」，微信/QQ 先引导到浏览器 ============
+const UA = navigator.userAgent;
+const IS_IOS = /iPhone|iPad|iPod/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+const IN_APP = /MicroMessenger/i.test(UA) ? 'wx' : /\sQQ\/\d/.test(UA) ? 'qq' : /Weibo|DingTalk|aweme|BytedanceWebview|AlipayClient|Lark/i.test(UA) ? 'app' : '';
+const STANDALONE = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let INST_EVT = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INST_EVT = e; if (['onb', 'today', 'me'].includes(view)) render(); });
+window.addEventListener('appinstalled', () => { INST_EVT = null; track('installed'); toast('已下载到桌面，以后点图标就能打开'); render(); });
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('/sw.js').catch(() => { });
+let instHidden = false; try { instHidden = localStorage.getItem('hb.instx') === '1'; } catch (e) { }
+function hideInst() { instHidden = true; try { localStorage.setItem('hb.instx', '1'); } catch (e) { } render(); }
+// always=true：「我的」页里一直显示（除非已经装好）
+function instCard(always) {
+  if (STANDALONE() || (!always && instHidden)) return '';
+  return `<div class="card inst noprint"><div class="ic">❤</div><div style="flex:1;min-width:0"><b>下载到${IS_IOS || /Android|Mobile/i.test(UA) ? '手机' : '电脑'}桌面</b><div class="mut xs">像 App 一样，点图标就打开；免费、不用应用商店</div></div><button class="btn sm" onclick="installApp()">下载</button>${always ? '' : '<span class="x" onclick="hideInst()" title="不再显示">×</span>'}</div>`;
+}
+async function installApp() {
+  track('inst');
+  if (STANDALONE()) return toast('已经在桌面上了');
+  const en = LANG === 'en', Z = (zh, e) => en ? e : zh, li = x => `<li><div>${x}</div></li>`;
+  const ok = '<button class="btn block" style="margin-top:8px" onclick="closeSheet()">知道了</button>';
+  const keep = '<div class="note info" style="margin-top:10px">资料存在本机。已经在这里记过的，装好后到「我的 → 家人同步」用同步码带过去，或先在「备份」里导出。</div>';
+  if (IN_APP) {
+    const nm = IN_APP === 'wx' ? Z('微信', 'WeChat') : IN_APP === 'qq' ? 'QQ' : Z('这个 App', 'this app');
+    sheet(`<h3>先用浏览器打开</h3><div class="mut">${Z(nm + '里不能直接下载到桌面。', `You can't add it to the home screen inside ${nm}.`)}</div><ol class="steps">
+      ${li(Z('点右上角 <b>···</b>', 'Tap <b>···</b> at the top right'))}${li(Z('选 <b>「在浏览器打开」</b>' + (IS_IOS ? '（会用 Safari 打开）' : ''), 'Choose <b>"Open in browser"</b>'))}${li(Z('在浏览器里再点一次 <b>「下载」</b>', 'In the browser, tap <b>Install</b> again'))}</ol>${keep}
+      <button class="btn ghost block" style="margin-top:8px" onclick="copy(location.origin+'/?src=app')">复制网址，自己粘到浏览器</button>${ok}`);
+    $('ov').insertAdjacentHTML('beforeend', '<div class="wxarrow">↗</div>');
+    return;
+  }
+  if (INST_EVT) { const e = INST_EVT; INST_EVT = null; e.prompt(); const r = await e.userChoice.catch(() => ({})); if (r.outcome !== 'accepted') render(); return; }
+  if (IS_IOS) {
+    const safari = /Safari/i.test(UA) && !/CriOS|FxiOS|EdgiOS|OPiOS|Mercury/i.test(UA);
+    sheet(`<h3>添加到主屏幕</h3><div class="mut">苹果手机要手动加一下，只需 3 步：</div><ol class="steps">
+      ${safari ? '' : li(Z('先用 <b>Safari</b> 打开这个网址', 'Open this link in <b>Safari</b> first'))}
+      ${li(Z('点屏幕下方的分享按钮 <b style="font-size:18px">⎋</b>（方框带向上箭头）', 'Tap the <b>Share</b> button (square with an up arrow)'))}
+      ${li(Z('往下滑，选 <b>「添加到主屏幕」</b>', 'Scroll down and choose <b>"Add to Home Screen"</b>'))}${li(Z('点右上角 <b>「添加」</b>，桌面就有「健康簿」图标了', 'Tap <b>Add</b>. The icon appears on your home screen'))}</ol>${keep}${ok}`);
+    return;
+  }
+  const mobile = /Android|Mobile/i.test(UA);
+  sheet(`<h3>下载到桌面</h3><div class="mut">这个浏览器要从菜单里加：</div><ol class="steps">
+    ${mobile ? li(Z('点浏览器的菜单（右上角 <b>⋮</b> 或下方 <b>≡</b>）', 'Open the browser menu (<b>⋮</b> or <b>≡</b>)')) + li(Z('选 <b>「添加到桌面」</b> 或 <b>「安装应用」</b>（有的叫「添加到主屏幕」）', 'Choose <b>"Add to Home screen"</b> or <b>"Install app"</b>')) + li(Z('如果没有这个选项，换 <b>Chrome</b> 或 <b>Edge</b> 浏览器打开再试', "If it's not there, open the link in <b>Chrome</b> or <b>Edge</b>"))
+      : li(Z('用 <b>Chrome</b> 或 <b>Edge</b> 打开', 'Open it in <b>Chrome</b> or <b>Edge</b>')) + li(Z('点地址栏右边的 <b>安装图标 ⊕</b>，或菜单 → <b>「安装家人健康簿」</b>', 'Click the <b>install icon ⊕</b> in the address bar, or menu → <b>Install</b>'))}</ol>${keep}${ok}`);
 }
 
 // ============ 本设备：称呼 + 匿名 ID（只用于免费次数计数） ============
@@ -543,7 +601,7 @@ const V = {};
 // ---------- P01 首次引导 ----------
 V.onb = p => {
   const existing = !S.fresh && countAll(S) > 0;
-  return `<div style="padding-top:28px"><div style="font-size:40px;color:var(--pri)">❤</div><h1 style="font-size:24px;margin:6px 0">家人健康簿</h1>
+  return `<div style="padding-top:16px">${instCard()}<div style="font-size:40px;color:var(--pri)">❤</div><h1 style="font-size:24px;margin:6px 0">家人健康簿</h1>
   <div class="mut" style="font-size:15px">给照顾父母的你：每天记一笔，看医生前一页纸讲清楚。</div>
   <div class="note info" style="margin-top:16px">资料只存在这台设备里；多台设备同步时只传加密后的内容。不做诊断，紧急情况请直接拨 120。</div>
   ${existing ? `<div class="note warn">这一版界面换新了，你以前的资料都还在。先给这台设备起个称呼。</div>` : `<label class="f">你在照顾谁？</label><input type="text" id="o1" placeholder="如：爸爸、妈妈" maxlength="12">`}
@@ -575,7 +633,7 @@ V.today = p => {
   const cons = p.concerns.filter(c => !todayText.includes(c.text));
   const todos = p.todos.filter(x => !x.done).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
   const nextV = todos.find(x => x.due && x.due >= d);
-  return `${head(p)}<div style="height:10px"></div>
+  return `${head(p)}<div style="height:10px"></div>${instCard()}
   <button class="hero" id="heroBtn" onpointerdown="heroDown(event)" onpointerup="heroUp()" onpointercancel="heroUp()" oncontextmenu="return false"><div class="mic">🎤</div><div><b>按住，说一句</b><span>血压、血糖、吃饭、吃药、哪里不舒服、医生说了什么</span></div></button>
   <div class="g2" style="margin:8px 0 2px"><button class="btn ghost" onclick="openRec('type')">⌨ 打字</button><button class="btn ghost" onclick="openRec('photo')">📷 拍照 / 截图</button></div>
   <div class="sec">今天 · ${+d.slice(5, 7)}月${+d.slice(8)}日</div>
@@ -826,7 +884,7 @@ function shareVisit() {
 }
 
 // ---------- P12 我的 ----------
-V.me = p => `${head(p)}<div class="sec">我的</div>
+V.me = p => `${head(p)}<div class="sec">我的</div>${instCard(true)}
   <div class="card"><div class="row"><b>家人</b><span class="sp"></span><button class="btn sm ghost" onclick="addPatientSheet()">＋ 添加家人</button></div>
     ${S.patients.map(x => `<div class="row tap" style="padding:8px 0;border-bottom:1px dashed var(--line)" onclick="switchP('${x.id}')">👤 <b>${esc(x.name)}</b><span class="mut">${x.age ? esc(x.age) + ' 岁' : ''}${x.allergies ? ' · 过敏 ' + esc(x.allergies) : ''}</span><span class="sp"></span>${x.id === S.cur ? '<span class="tag">当前</span>' : '<span class="mut">切换 ›</span>'}</div>`).join('')}</div>
   <div class="card tap" onclick="go('profile')"><b>档案与目标</b><div class="mut">既往史 · 用药 · 过敏 · 血压血糖目标 · 关注项 · 记录项 ›</div></div>

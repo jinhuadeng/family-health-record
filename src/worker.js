@@ -368,7 +368,7 @@ async function handleVault(env, req, parts) {
 }
 
 // ---------- 访问统计：只记按天汇总的计数（国家、来源网站、渠道、语言），不记 IP、设备或任何健康内容 ----------
-const HIT_KINDS = new Set(['pv', 'dau', 'new', 'rec', 'ask', 'doc', 'visit', 'sync']);
+const HIT_KINDS = new Set(['pv', 'dau', 'new', 'rec', 'ask', 'doc', 'visit', 'sync', 'inst', 'installed']);
 function day8() { return new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); }
 async function handleHit(env, body, req) {
   const kind = String(body.kind || '');

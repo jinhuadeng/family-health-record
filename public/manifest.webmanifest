@@ -1,0 +1,19 @@
+{
+  "name": "家人健康簿",
+  "short_name": "健康簿",
+  "description": "每天记一笔，看医生前一页纸讲清楚。免费、免登录，资料存在自己手机里。",
+  "id": "/",
+  "start_url": "/?src=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f3ee",
+  "theme_color": "#0f766e",
+  "lang": "zh-CN",
+  "categories": ["health", "medical", "lifestyle"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

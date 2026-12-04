@@ -4,6 +4,21 @@
 (function () {
   const E = window.HB_EMER || '112';
   const D = {
+    // install
+    '下载到手机桌面': 'Add to phone home screen', '下载到电脑桌面': 'Install on this computer', '下载到桌面': 'Add to home screen', '下载': 'Install',
+    '像 App 一样，点图标就打开；免费、不用应用商店': 'Opens like an app from an icon. Free, no app store needed.',
+    '已经在桌面上了': 'Already on your home screen', '已下载到桌面，以后点图标就能打开': 'Installed. Open it from the icon next time.',
+    '先用浏览器打开': 'Open in your browser first', '里不能直接下载到桌面。': " can't add to home screen directly.", '微信': 'WeChat', '这个 App': 'This app',
+    '点右上角 ': 'Tap ', ' 选 ': 'Choose ', '「在浏览器打开」': '"Open in browser"', '（会用 Safari 打开）': ' (opens in Safari)',
+    '在浏览器里再点一次 ': 'In the browser, tap ', '「下载」': '"Install"', '复制网址，自己粘到浏览器': 'Copy link to paste into a browser', '知道了': 'Got it',
+    '添加到主屏幕': 'Add to Home Screen', '苹果手机要手动加一下，只需 3 步：': 'On iPhone, add it manually in 3 steps:',
+    '先用 ': 'First open this link in ', ' 打开这个网址': '', '点屏幕下方的分享按钮 ': 'Tap the Share button ', '（方框带向上箭头）': ' (square with an up arrow)',
+    '往下滑，选 ': 'Scroll down and choose ', '「添加到主屏幕」': '"Add to Home Screen"', '点右上角 ': 'Tap ', '「添加」': '"Add"', '，桌面就有「健康簿」图标了': ' and the icon appears on your home screen',
+    '这个浏览器要从菜单里加：': 'In this browser, use the menu:', '点浏览器的菜单（右上角 ': 'Open the browser menu (', ' 或下方 ': ' or ', '）': ')',
+    '选 ': 'Choose ', '「添加到桌面」': '"Add to Home screen"', ' 或 ': ' or ', '「安装应用」': '"Install app"', '（有的叫「添加到主屏幕」）': '',
+    '如果没有这个选项，换 ': "If it's not there, open it in ", ' 浏览器打开再试': ' and try again', '用 ': 'Open in ', '点地址栏右边的 ': 'Click the ', '安装图标 ⊕': 'install icon ⊕',
+    '，或菜单 → ': ' in the address bar, or menu → ', '「安装家人健康簿」': '"Install Family Health Record"',
+    '资料存在本机。已经在这里记过的，装好后到「我的 → 家人同步」用同步码带过去，或先在「备份」里导出。': 'Your data stays on this device. If you already logged entries here, move them over after installing with a sync code (Me → Family sync), or export a backup first.',
     // nav / brand
     '家人健康簿': 'Family Health Record', '今天': 'Today', '时间线': 'Timeline', '就医单': 'Visit sheet', '我的': 'Me', '家人': 'Family',
     '返回': 'Back', '宇华科技': 'Yuhua Tech',
